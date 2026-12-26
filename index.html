@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Conversation à deux</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#c9504a">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="claude:search" content="Une appli de rendez-vous avec thèmes et questions, minuteur circulaire, roue de tirage au sort, avis sur chaque sujet et bilan. Jeu de conversation pour couple ou premier date.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#faf7f2;--card:#fff;--soft:#f2ece1;--ink:#4a2525;--mute:#7a6868;--coral:#c9504a;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#181414;--card:#231c1c;--soft:#2e2525;--ink:#f5ece9;--mute:#b6a3a0;--coral:#e06b65;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#181414;--card:#231c1c;--soft:#2e2525;--ink:#f5ece9;--mute:#b6a3a0;--coral:#e06b65;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:14px 14px 90px}
+h1,h2{font-family:"Playfair Display",Georgia,serif;margin:0 0 8px}h1{font-size:1.6rem}h2{font-size:1.15rem}
+section{background:var(--card);border-radius:24px;padding:16px;margin:12px 0;box-shadow:0 8px 24px -12px #4a252533}
+button,input{font:inherit;color:inherit;border:0;border-radius:14px;padding:9px 13px;background:var(--soft);min-width:0}
+button{cursor:pointer;font-weight:600}
+.on,.main{background:var(--coral);color:#fff}
+.row{display:flex;gap:7px;flex-wrap:wrap;align-items:center;justify-content:center;margin:8px 0}
+.grow{flex:1;text-align:left;overflow-wrap:anywhere}
+input{width:100%}form{display:flex;gap:7px;margin-top:8px}
+.ring{width:180px;aspect-ratio:1;border-radius:50%;margin:10px auto;display:grid;place-items:center;background:conic-gradient(var(--coral) var(--p,100%),var(--soft) 0)}
+.ring b{width:156px;aspect-ratio:1;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:2.6rem;font-variant-numeric:tabular-nums}
+#now{text-align:center;font-size:1.25rem;overflow-wrap:anywhere}
+.done{opacity:.55;text-decoration:line-through}
+.wheel{position:relative;max-width:310px;margin:auto}canvas{width:100%;display:block}
+.wheel:after{content:"";position:absolute;top:-4px;left:50%;margin-left:-11px;border:11px solid transparent;border-top:22px solid var(--ink)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:8px;background:var(--card);padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px))}
+nav button{flex:1;max-width:140px}
+small{color:var(--mute)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>💬 Conversation à deux</h1>
+<div class="row" id="themes"></div>
+
+<div id="talk">
+<section>
+<h2 id="now"></h2>
+<div class="ring" id="ring"><b id="time"></b></div>
+<div class="row" id="durs"><button data-m="2">2 min</button><button data-m="5">5 min</button><button data-m="10">10 min</button></div>
+<div class="row"><button class="main" id="go">Démarrer</button><button id="reset">Remettre à zéro</button></div>
+</section>
+<section id="opinion"><h2>Alors, convaincu ?</h2><div id="votes"></div>
+<div class="row" id="moods"></div><input id="note" placeholder="Une anecdote à noter…" aria-label="Note"></section>
+</div>
+
+<div id="wheelView" hidden>
+<section>
+<div class="row"><button data-w="t">Tirer un thème</button><button data-w="q">Tirer une question</button></div>
+<div class="wheel"><canvas id="c" width="620" height="620" aria-label="Roue"></canvas></div>
+<div class="row"><button class="main" id="spin">🎲 Tourner la roue</button></div>
+<h2 id="res" style="text-align:center"></h2>
+<div class="row"><button id="talkBtn" hidden>En discuter</button></div>
+</section>
+</div>
+
+<section id="qBox"><h2>Questions</h2><div id="qs"></div>
+<form id="fq"><input id="q" placeholder="Ajouter une question" aria-label="Nouvelle question"><button class="main" aria-label="Ajouter la question">+</button></form>
+<form id="ft"><input id="th" placeholder="Créer un thème" aria-label="Nouveau thème"><button aria-label="Créer le thème">+</button></form></section>
+
+<div id="stats" hidden>
+<section><h2>Prénoms</h2><form><input id="n1" placeholder="Votre prénom" aria-label="Votre prénom"><input id="n2" placeholder="Son prénom" aria-label="Son prénom"></form></section>
+<section><h2>Bilan du rendez-vous</h2><div id="sum"></div><div class="row"><button id="wipe">Effacer les avis</button></div></section>
+</div>
+</main>
+<nav><button data-v="talk">Discuter</button><button data-v="wheelView">Roue</button><button data-v="stats">Bilan</button></nav>
+<script>
+const $=id=>document.getElementById(id);
+const el=(tag,text,cls,fn)=>{const e=document.createElement(tag);e.textContent=text||"";if(cls)e.className=cls;if(fn)e.onclick=fn;return e};
+let s={n1:"",n2:"",th:"✈️ Voyages",cur:"",done:{},v:{},secs:0,t:{
+"✈️ Voyages":["Quel voyage t’a le plus marqué ?","Plutôt aventure ou farniente ?","Où partirais-tu demain sans limite ?"],
+"❤️ Amour":["Le coup de foudre existe-t-il ?","Comment montres-tu ton affection ?","Qu’est-ce qui est non négociable pour toi ?"],
+"🌙 Rêves":["Quel rêve n’as-tu pas encore réalisé ?","Que ferais-tu avec un an de liberté ?","Où te vois-tu dans dix ans ?"],
+"👨‍👩‍👧 Famille":["Quelle place a ta famille ?","Quelle tradition voudrais-tu garder ?","Comment imagines-tu ton futur foyer ?"],
+"💰 Argent":["Plutôt épargner ou profiter ?","Qui paie l’addition au premier rendez-vous ?","Quelle dépense ne regrettes-tu jamais ?"],
+"🎵 Musique":["Quelle chanson te met de bonne humeur ?","Ton meilleur concert ?","Qu’écoutes-tu sans l’avouer ?"]}};
+try{const x=JSON.parse(localStorage.getItem("duo2"));if(x&&x.t)s=x;else{const o=JSON.parse(localStorage.getItem("duo"));if(o){s.n1=o.n1;s.n2=o.n2;s.t["⭐ Nos sujets"]=o.items.map(i=>i.t)}}}catch(e){}
+const save=()=>{try{localStorage.setItem("duo2",JSON.stringify(s))}catch(e){}};
+let view="talk",wm="t",dur=300,left=300,timer=null,angle=0,spinning=false,res="",ac,pend="";
+const fmt=n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
+const name=k=>s[k]||(k=="n1"?"Vous":"L’autre");
+const opinion=()=>s.v[s.cur]||(s.v[s.cur]={});
+
+function render(){
+ $("themes").textContent=$("qs").textContent=$("votes").textContent=$("moods").textContent=$("sum").textContent="";
+ Object.keys(s.t).forEach(t=>$("themes").append(el("button",t,t==s.th?"on":"",()=>{if(spinning)return;s.th=t;res="";update()})));
+ $("now").textContent=s.cur||"Choisissez une question ci-dessous";
+ $("opinion").hidden=!s.cur;
+ const o=s.v[s.cur]||{};
+ ["n1","n2"].forEach(k=>{const r=el("div","","row");r.append(el("small",name(k)+" :"));
+  ["Convaincu","À moitié","Pas convaincu"].forEach(x=>r.append(el("button",x,o[k]==x?"on":"",()=>{opinion()[k]=x;update()})));$("votes").append(r)});
+ ["😍 J’adore","😊 Sympa","🤔 Bof"].forEach(m=>$("moods").append(el("button",m,o.mood==m?"on":"",()=>{opinion().mood=m;update()})));
+ $("note").value=o.note||"";
+ s.t[s.th].forEach((q,i)=>{const r=el("div","","row");
+  const c=el("button",s.done[q]?"✓":"○","",()=>{s.done[q]=!s.done[q];update()});c.setAttribute("aria-label","Question posée");
+  r.append(c,el("span",q,"grow"+(s.done[q]?" done":"")),el("button","Discuter","",()=>choose(q)));
+  const k=s.th+"|"+i,d=el("button",pend==k?"Supprimer ?":"✕",pend==k?"main":"",()=>{if(spinning)return;if(pend!=k){pend=k;render();return}remove(i)});
+  d.setAttribute("aria-label",pend==k?"Confirmer la suppression":"Supprimer la question");r.append(d);$("qs").append(r)});
+ $("sum").append(el("p",`${Object.keys(s.done).filter(q=>s.done[q]).length} question(s) posée(s), ${fmt(s.secs)} de discussion.`));
+ Object.entries(s.v).forEach(([q,o])=>{const p=el("p");p.append(el("strong",q),el("br"),el("small",[o.mood,o.n1&&name("n1")+" : "+o.n1,o.n2&&name("n2")+" : "+o.n2,o.note].filter(Boolean).join(" · ")));$("sum").append(p)});
+ ["talk","wheelView","stats"].forEach(v=>$(v).hidden=v!=view);
+ $("themes").hidden=$("qBox").hidden=view=="stats";
+ document.querySelectorAll("[data-v]").forEach(b=>b.className=b.dataset.v==view?"on":"");
+ document.querySelectorAll("[data-w]").forEach(b=>b.className=b.dataset.w==wm?"on":"");
+ $("res").textContent=res;$("talkBtn").hidden=!res||wm=="t";
+ tick();draw();
+}
+const update=()=>{pend="";save();render()};
+function remove(i){
+ const q=s.t[s.th].splice(i,1)[0];
+ if(!Object.values(s.t).some(l=>l.includes(q))){
+  delete s.done[q];
+  if(s.cur==q){stop();s.cur="";left=dur}
+  if(res==q)res="";
+ }
+ update();
+}
+function stop(){clearInterval(timer);timer=null}
+function choose(q){stop();s.cur=q;left=dur;view="talk";update();scrollTo(0,0)}
+function tick(){
+ $("time").textContent=fmt(left);$("ring").style.setProperty("--p",left/dur*100+"%");
+ $("go").textContent=timer?"Pause":"Démarrer";
+ document.querySelectorAll("[data-m]").forEach(b=>b.className=b.dataset.m*60==dur?"on":"");
+}
+function beep(){try{const o=ac.createOscillator();o.connect(ac.destination);o.start();o.stop(ac.currentTime+.7)}catch(e){}}
+$("go").onclick=()=>{
+ if(timer){stop();tick();return}
+ try{ac=ac||new AudioContext();ac.resume()}catch(e){}
+ if(!left)left=dur;
+ timer=setInterval(()=>{left--;s.secs++;save();if(!left){stop();beep();$("now").textContent="Temps écoulé ! Convaincu ou pas ?"}tick()},1000);tick();
+};
+$("reset").onclick=()=>{stop();left=dur;tick()};
+document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{stop();dur=left=b.dataset.m*60;tick()});
+
+const items=()=>{if(wm=="t")return Object.keys(s.t);const all=s.t[s.th],n=all.filter(q=>!s.done[q]);return n.length?n:all};
+function draw(){
+ const x=$("c").getContext("2d"),d=items(),n=d.length||1,a=2*Math.PI/n;x.clearRect(0,0,620,620);
+ for(let i=0;i<n;i++){
+  x.save();x.translate(310,310);x.rotate(angle+i*a);x.beginPath();x.moveTo(0,0);x.arc(0,0,305,0,a);
+  x.fillStyle=["#e06b65","#f6bd60","#fde8e8","#f4a261"][i==n-1&&n%4==1?1:i%4];x.fill();
+  x.rotate(a/2);x.fillStyle="#4a2525";x.font="600 25px Inter,sans-serif";x.textAlign="right";x.textBaseline="middle";
+  const t=d[i]||"Aucune question";x.fillText(t.length>19?t.slice(0,18)+"…":t,288,0);x.restore();
+ }
+}
+$("spin").onclick=()=>{
+ const d=items();if(spinning||!d.length)return;spinning=true;res="";$("res").textContent="";$("talkBtn").hidden=true;
+ const from=angle,turn=10*Math.PI+Math.random()*2*Math.PI,t0=performance.now();
+ (function step(now){
+  const p=Math.min(1,Math.max(0,(now-t0)/3000));angle=from+turn*(1-(1-p)**3);draw();
+  if(p<1)return requestAnimationFrame(step);
+  const full=2*Math.PI,at=((1.5*Math.PI-angle)%full+full)%full,win=d[Math.floor(at/(full/d.length))];
+  spinning=false;res=win;if(wm=="t")s.th=win;update();
+ })(t0);
+};
+$("talkBtn").onclick=()=>choose(res);
+document.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{if(!spinning){wm=b.dataset.w;res="";render()}});
+document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{if(!spinning){view=b.dataset.v;render();scrollTo(0,0)}});
+document.querySelectorAll("form").forEach(f=>f.onsubmit=e=>e.preventDefault());
+$("fq").onsubmit=e=>{e.preventDefault();const q=$("q").value.trim();if(q&&!spinning){s.t[s.th].push(q);$("q").value="";update()}};
+$("ft").onsubmit=e=>{e.preventDefault();const t=$("th").value.trim();if(t&&!spinning){s.t[t]=s.t[t]||[];s.th=t;$("th").value="";update()}};
+["n1","n2"].forEach(k=>{$(k).value=s[k];$(k).onchange=()=>{s[k]=$(k).value.trim();update()}});
+$("note").onchange=()=>{opinion().note=$("note").value.trim();update()};
+$("wipe").onclick=()=>{s.v={};s.done={};s.secs=0;update()};
+render();
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(console.error);</script>
+</body>
+</html>
